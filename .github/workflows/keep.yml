@@ -18,7 +18,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       NUMBER: ${{ github.event.issue.number }}
-      KEEP_REPLY: ${{ runner.temp }}/reply.md
+      KEEP_REPLY: /tmp/reply.md
     steps:
       - uses: actions/checkout@v7
         with: {ref: main}
