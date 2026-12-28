@@ -1,0 +1,51 @@
+# 화면의 "간직하기"가 연 이슈를 방 파일로 옮긴다.
+# 저장소 주인이 연 이슈만 받는다. 이슈 글은 tools/keep.mjs가 파일로 읽고, 명령에는 넣지 않는다.
+name: 간직하기
+on:
+  issues:
+    types: [opened]
+permissions:
+  contents: write
+  issues: write
+  actions: write
+concurrency:
+  group: keep-${{ github.event.issue.number }}
+jobs:
+  keep:
+    if: github.event.issue.user.id == github.event.repository.owner.id && startsWith(github.event.issue.title, '간직하기')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.issue.number }}
+      KEEP_REPLY: ${{ runner.temp }}/reply.md
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: main}
+      - name: 방 파일에 옮기기
+        run: |
+          git config user.name "간직하기"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for try in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            node tools/keep.mjs
+            node tools/check.mjs
+            git add rooms
+            git diff --cached --quiet && exit 0
+            git commit -q -m "화면에서 옮긴 자리 간직하기 (#$NUMBER)"
+            git push -q origin HEAD:main && { echo "CHANGED=1" >> "$GITHUB_ENV"; exit 0; }
+            sleep $((try * 3))
+          done
+          exit 1
+      - name: 화면과 사진 새로 하기
+        if: env.CHANGED == '1'
+        run: |
+          gh workflow run site.yml --ref main
+          gh workflow run pictures.yml --ref main
+      - name: 답하고 닫기
+        run: |
+          gh issue comment "$NUMBER" --body-file "$KEEP_REPLY"
+          gh issue close "$NUMBER"
+      - name: 안 됐을 때 알리기
+        if: failure()
+        run: gh issue comment "$NUMBER" --body "옮기다가 막혔어요. 화면에 옮긴 자리는 그대로 남아 있어요. 클로드에게 이 이슈를 보여 주세요."

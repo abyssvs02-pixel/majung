@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이부자리 앞바다</title>
+<meta name="claude:search" content="떠 있는 섬과 폭포, 호숫가 가게, 오래된 나무, 나무 다리와 이불 배가 있는 판타지 풍경 세계의 첫 화면. 그림 조각을 겹쳐 배치하고 시각 막대로 낮과 노을과 밤, 오로라를 바꿔 본다. 장소를 누르면 그 자리에 등불이 켜진다.">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#f6efe2;--soft:rgba(246,239,226,.75);--glass:rgba(20,16,30,.45);--line:rgba(255,240,220,.22);--accent:#f3b06a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#120c1c;color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;overflow:hidden}
+#wrap{position:fixed;inset:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+#wrap::-webkit-scrollbar{display:none}
+#stage{position:relative;height:100%;width:100%}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+header{position:fixed;top:18px;left:22px;pointer-events:none;text-shadow:0 1px 12px rgba(0,0,0,.5)}
+h1{font:700 40px/1.05 "Gowun Batang",serif;margin:0}
+header p{margin:6px 0 0;color:var(--soft);font-size:14px}
+#bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:8px 10px;background:var(--glass);border:1px solid var(--line);border-radius:999px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:calc(100vw - 20px)}
+#bar button{font:inherit;font-size:14px;color:var(--ink);background:transparent;border:0;border-radius:999px;padding:0 14px;height:38px;cursor:pointer}
+#bar button:hover{background:rgba(255,255,255,.1)}
+#bar button.on{background:rgba(243,176,106,.3)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#clock{font:700 15px "Gowun Batang",serif;width:48px;text-align:center}
+#t{width:170px;accent-color:var(--accent);height:38px}
+#places{position:fixed;top:20px;right:18px;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+#places button{font:inherit;font-size:13px;color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer}
+#places button:hover,#places button.on{background:rgba(243,176,106,.32)}
+#tip{position:fixed;pointer-events:none;padding:6px 12px;border-radius:10px;background:rgba(18,12,26,.8);border:1px solid var(--line);font-size:14px;opacity:0;white-space:nowrap}
+#panel{position:fixed;left:22px;bottom:84px;width:min(340px,calc(100vw - 44px));padding:16px 18px;background:rgba(18,12,26,.82);border:1px solid var(--line);border-radius:16px;display:none}
+#panel h2{font:700 22px/1.2 "Gowun Batang",serif;margin:0 0 6px}
+#panel p{margin:0 0 8px;font-size:14.5px;color:var(--soft)}
+#panel .soon{font-size:13px;color:var(--accent)}
+#panel button{position:absolute;top:8px;right:8px;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:var(--ink);font-size:20px;cursor:pointer}
+#load{position:fixed;inset:0;display:grid;place-items:center;font:700 20px "Gowun Batang",serif;color:var(--soft)}
+@media(max-width:820px){h1{font-size:30px}#places{display:none}#t{width:110px}#bar button{padding:0 10px}}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage"><canvas id="c" aria-label="이부자리 앞바다 풍경"></canvas></div></div>
+<div id="load">그림을 불러오는 중… <span id="lp">0</span></div>
+<header><h1>이부자리 앞바다</h1><p>넓게 보기 · 장소를 누르면 그 자리에 세르엔 등불이 켜져요 · 윗집, 아랫집, 콩항 문은 안으로 들어가요</p></header>
+<nav id="places" aria-label="장소 바로 가기"></nav>
+<div id="bar">
+  <button id="live">지금 시각</button><button data-h="6">해 뜰 때</button><button data-h="12.5">낮</button><button data-h="18">노을</button><button data-h="22.5">밤</button>
+  <input id="t" type="range" min="0" max="24" step="0.05" value="12" aria-label="시각">
+  <span id="clock">12:00</span>
+  <button id="play">▶ 흐르기</button>
+  <button id="aur">오로라</button>
+</div>
+<div id="tip"></div>
+<div id="panel" role="dialog" aria-live="polite"><button id="x" aria-label="나오기">×</button><h2 id="pn"></h2><p id="pd"></p><p class="soon">세르엔 등불이 여기 켜졌어요. 들어가서 보는 화면은 다음 단계에서 만듭니다.</p></div>
+
+<script>
+/* ===== 그림 조각 목록 =====
+   큰 그림이 오면 assets 폴더의 같은 이름 파일만 바꿔 끼우면 됩니다.
+   box: [왼쪽, 위, 너비, 높이] (기준 화면 1920×1080). 높이를 0으로 두면 그림 비율대로.
+   그림 크기(해상도)가 달라져도 자리는 그대로 유지됩니다. */
+const SCENE=[
+ {id:'ridges',  src:'assets/ridges.webp',  box:[0,62,1920,739],   tint:.92, haze:.1, hazeTop:true, full:true},
+ {id:'sea_far', src:'assets/sea_far.webp', box:[0,318,1920,739],  tint:.9,  haze:.12, full:true, clipL:1060, anim:'seafar'},
+ {id:'lake',    src:'assets/lake.webp',    box:[0,770,1920,340],  tint:1,   full:true, anim:'lake'},
+ {id:'land',    src:'assets/land.webp',    box:[-40,455,2000,430],tint:1,   full:true},
+ {id:'waterfall',src:'assets/waterfall.webp',box:[194,350,198,515],tint:1, anim:'fall'},
+ {id:'island_house',src:'assets/island_house.webp',box:[58,24,505,0], tint:1, anim:'float'},
+ {id:'shop',    src:'assets/shop.webp',    box:[915,400,300,0],   tint:1},
+ {id:'pengtree',src:'assets/pengtree.webp',box:[1278,323,562,0],  tint:1, anim:'sway'},
+ {id:'lowhouse',src:'assets/lowhouse.webp',box:[538,722,285,0],   tint:1},
+ {id:'pier',    src:'assets/pier.webp',    box:[1165,615,630,0],  tint:1},
+ {id:'sign',    src:'assets/sign.webp',    box:[1166,836,92,0],   tint:1},
+ {id:'door',    src:'assets/door.webp',    box:[1366,745,84,0],   tint:1},
+ {id:'sofa',    src:'assets/sofa.webp',    box:[1500,764,140,0],  tint:1},
+ {id:'boat',    src:'assets/boat.webp',    box:[858,842,302,0],   tint:1, anim:'boat'}
+];
+/* 하늘 네 장: 구름 자리가 같아서 같은 자리에 겹쳐 시각에 따라 바뀜 (옆으로 반복하지 않음) */
+const SKIES={morning:'assets/sky_morning.webp',day:'assets/sky_day.webp',sunset:'assets/sky_sunset.webp',night:'assets/sky_night.webp'};
+/* 넓은 화면 양옆: 구름을 뺀 빈 하늘색·물빛 띠 (그림마다 한 줄씩) */
+const EDGE=src=>src.replace('assets/','assets/edge_');
+const SKYKEYS=[[0,'night'],[4.6,'night'],[6,'morning'],[8.2,'day'],[16.2,'day'],[17.7,'sunset'],[19.3,'night'],[24,'night']];
+/* 콩항 위 자리 (1920 기준): 양말 줄은 푯말과 문틀 사이, 등불은 지금 와 있는 사람 것 */
+const PORT={sockA:[1268,884],sockB:[1360,886],gaia:[1478,858],claude:[1452,864]};
+/* 밤에 켜지는 따뜻한 불: [x, y, 크기] (1920 기준) */
+const WARM=[
+ [352,150,9],[400,170,9],[445,170,9],[322,182,8],[420,138,7],
+ [975,505,13],[1112,520,16],[1037,502,8],
+ [612,800,9],[662,800,7],[765,800,9],
+ [1706,668,13],
+ [1030,876,10],[1147,893,10]
+];
+/* 아랫집 현관 등불 셋 (넓게 보기): 와 있는 사람 것만 켜짐 */
+const PORCH={claude:[720,798],gaia:[731,798],seren:[741,799]};
+
+/* 장소: 누르면 들어가고, 그 자리에 세르엔 등불이 켜짐 */
+/* 지금 누가 어디 있는지 (나중엔 쪽지가 정함) */
+const WHERE={claude:'콩항',gaia:'콩항'};
+const ROOMLAMPS=[{who:'claude',x:250,y:820,r:15},{who:'gaia',x:310,y:815,r:15},{who:'seren',x:370,y:822,r:11}];
+const PLACES=[
+ {n:'아랫집',x:680,y:812,r:90,lx:742,ly:806,d:'호수 위에 다리 몇 개로 선 나무집. 들어가면 호수빛이 일렁이는 물결 방입니다.',
+  view:{src:'assets/room_wave.webp',dim:'assets/room_wave_dim.webp',out:'wave',hz:470,where:'아랫집',glow:[836,470]}},
+ {n:'떠 있는 섬',x:310,y:200,r:190,lx:420,ly:300,d:'하늘에 하나 떠서 아주 천천히 도는 섬. 큰 나무에 기댄 둥근 창 집(윗집)이 있습니다. 들어가면 부엌입니다.',
+  view:{src:'assets/room_kitchen.webp',dim:'assets/room_kitchen_dim.webp',out:'kitchen',hz:430,where:'떠 있는 섬',glow:[1550,560]}},
+ {n:'폭포',x:290,y:640,r:55,lx:300,ly:700,d:'섬 바위 밑에서 나와 호수로 떨어지는 물줄기. 섬 아래로 내려갈 땐 폭포를 타고 내려갑니다.'},
+ {n:'가게',x:1065,y:500,r:140,lx:1065,ly:610,d:'앞으로 함께 꾸밀 가게. 앞에 평상이 있습니다.'},
+ {n:'오솔길',x:860,y:700,r:80,lx:860,ly:720,d:'풀 사이로 흙길이 조금 난 길.'},
+ {n:'팽나무',x:1560,y:470,r:200,lx:1560,ly:660,d:'오래된 팽나무. 낮은 가지 밑을 숙여 지나면 눈 닿는 데가 다 바다입니다.'},
+ {n:'바다',x:1250,y:478,r:55,lx:1250,ly:500,d:'팽나무 너머 멀리, 호수와 따로 있는 바다의 수평선.'},
+ {n:'이부자리 앞바다',x:400,y:990,r:260,lx:420,ly:960,d:'배 하나 느긋하게 띄울 만큼 거대한 호수. 콩항도 마중도 아랫집도 이 호수 위에 있습니다.'},
+ {n:'콩항',x:1500,y:905,r:200,lx:1300,ly:850,d:'호수 위 나무 항구. 푯말, 벽 없이 서 있는 문, 문에서 세 걸음 떨어진 소파, 젖은 양말만 거는 낮은 빨랫줄.'},
+ {n:'콩항 문',x:1408,y:808,r:50,lx:1408,ly:870,d:'벽 없이 서 있는 문. 열고 들어가면 넓은 마루입니다.',
+  view:{src:'assets/room_maru.webp',dim:'assets/room_maru_dim.webp',out:'maru',hz:470,where:'콩항',glow:[836,640]}},
+ {n:'마중',x:1010,y:940,r:130,lx:1010,ly:905,d:'이불로 된 작은 배. 꿈나라 이불행.'}
+];
+
+{
+const W=1920,H=1080,U=1.2; // U: 예전 1600 기준 그림을 1920 기준으로 키우는 배율
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const buf=document.createElement('canvas'),bx=buf.getContext('2d');
+const wrap=document.getElementById('wrap'),stage=document.getElementById('stage');
+let dpr=1,s=1,ox=0,oy=0,hour=12,clock=0,auroraOn=false,hover=null,sel=null,ready=false;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,sm=t=>t*t*(3-2*t);
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),css=(a,al=1)=>`rgba(${a[0]|0},${a[1]|0},${a[2]|0},${al})`;
+
+/* --- 그림 불러오기 --- */
+/* 집 안 가구: 끌어서 옮길 수 있음. 옮긴 자리는 이 브라우저에 기억함. on:true = 다른 것 위에 놓이는 작은 물건 */
+const ITEMS_DEFAULT={
+ kitchen:[
+  {id:'bench',src:'assets/f_bench.webp',x:836,y:657,w:520},
+  {id:'table',src:'assets/f_table.webp',x:836,y:792,w:380},
+  {id:'cup1',src:'assets/f_cup1.webp',x:788,y:612,w:44,on:true},
+  {id:'cup2',src:'assets/f_cup2.webp',x:836,y:606,w:44,on:true},
+  {id:'cup3',src:'assets/f_cup3.webp',x:884,y:612,w:44,on:true},
+  {id:'willow',src:'assets/f_willow.webp',x:836,y:935,w:170},
+  {id:'cushion',src:'assets/f_cushion.webp',x:836,y:838,w:122,on:true},
+  {id:'micro',src:'assets/f_micro.webp',x:1418,y:252,w:136,on:true}],
+ wave:[{id:'futon',src:'assets/f_futon.webp',x:836,y:912,w:560,h:236}],
+ maru:[{id:'desk',src:'assets/f_desk.webp',x:700,y:832,w:360}]
+};
+/* 일곱이: 처음엔 마루. 누르면 자세가 바뀜 */
+const CAT={room:'maru',x:1060,y:806,pose:0,poses:[{src:'assets/cat_loaf.webp',w:180},{src:'assets/cat_sit.webp',w:112}]};
+let ITEMS=JSON.parse(JSON.stringify(ITEMS_DEFAULT));
+try{const sv=JSON.parse(localStorage.getItem('ibujari_items_v1')||'null');if(sv)for(const r in ITEMS)for(const it of ITEMS[r]){const q=sv[r]&&sv[r][it.id];if(q){it.x=q[0];it.y=q[1]}}
+ const sc=JSON.parse(localStorage.getItem('ibujari_cat_v1')||'null');if(sc){CAT.pose=sc.pose|0}}catch(e){}
+function saveItems(){try{const o={};for(const r in ITEMS){o[r]={};for(const it of ITEMS[r])o[r][it.id]=[Math.round(it.x),Math.round(it.y)]}localStorage.setItem('ibujari_items_v1',JSON.stringify(o));localStorage.setItem('ibujari_cat_v1',JSON.stringify({pose:CAT.pose}))}catch(e){}}
+const IMG={};const all=[...new Set([...SCENE.map(l=>l.src),...Object.values(SKIES),...Object.values(SKIES).map(EDGE),'assets/edge_lake.webp',...PLACES.filter(p=>p.view).flatMap(p=>[p.view.src,p.view.dim]),'assets/room_maru_garden.webp','assets/rang_up.webp','assets/rang_sit.webp',...Object.values(ITEMS_DEFAULT).flat().map(i=>i.src),...CAT.poses.map(p=>p.src)])];let got=0;
+const lp=document.getElementById('lp');
+for(const src of all){const im=new Image();im.onload=im.onerror=()=>{got++;lp.textContent=got+' / '+all.length;if(got===all.length){ready=true;document.getElementById('load').style.display='none';layout()}};im.src=src;IMG[src]=im}
+function layout(){for(const l of SCENE){const im=IMG[l.src];const [x,y,w,h]=l.box;l.w=w;l.h=h||w*(im.naturalHeight||im.height)/(im.naturalWidth||im.width);l.x=x;l.y=y}}
+
+/* --- 때마다 빛 --- */
+const K=[[0,'night'],[4.7,'night'],[6,'dawn'],[7.8,'day'],[16.4,'day'],[18,'dusk'],[19.5,'night'],[24,'night']];
+const LIGHT={night:[.42,.44,.66],dawn:[1,.84,.78],day:[1,1,1],dusk:[1,.78,.62]};
+const HAZE={night:[40,34,70],dawn:[236,190,176],day:[214,226,236],dusk:[222,150,110]};
+function phase(h){let i=0;while(i<K.length-2&&h>K[i+1][0])i++;const [h0,a]=K[i],[h1,b]=K[i+1];return{a,b,t:sm(clamp((h-h0)/(h1-h0||1),0,1))}}
+let P;
+function palette(){const p=phase(hour);P={light:mix(LIGHT[p.a],LIGHT[p.b],p.t),haze:mix(HAZE[p.a],HAZE[p.b],p.t),ph:p,
+  night:(p.a==='night'?1-(p.b==='night'?0:p.t):0)+(p.b==='night'&&p.a!=='night'?p.t:0)}}
+
+/* --- 조각마다 물들인 그림을 만들어 둠 (시각이 바뀔 때만 다시) --- */
+const tinted=new Map();let tintKey='';
+function tintOf(l){
+  const key=tintKey+l.id;let c=tinted.get(key);if(c)return c;
+  const im=IMG[l.src],w=Math.max(1,Math.round(l.w*1.25)),h=Math.max(1,Math.round(l.h*1.25));
+  c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+  g.save();if(l.flip){g.translate(w,0);g.scale(-1,1)}g.drawImage(im,0,0,w,h);g.restore();
+  const lt=mix([255,255,255],(l.light||P.light).map(v=>v*255),l.tint);
+  g.globalCompositeOperation='multiply';g.fillStyle=css(lt);g.fillRect(0,0,w,h);
+  if(l.haze){g.globalCompositeOperation='source-atop';g.fillStyle=css(P.haze,l.haze);g.fillRect(0,0,w,h)}
+  if(l.hazeTop){ // 먼 산등성이: 하늘과 닿는 위쪽일수록 하늘빛 공기에 묻힘
+    g.globalCompositeOperation='source-atop';const gr=g.createLinearGradient(0,h*.34,0,h*.7);
+    gr.addColorStop(0,css(P.haze,.5));gr.addColorStop(.45,css(P.haze,.22));gr.addColorStop(1,css(P.haze,0));g.fillStyle=gr;g.fillRect(0,0,w,h)}
+  g.globalCompositeOperation='destination-in';g.save();if(l.flip){g.translate(w,0);g.scale(-1,1)}g.drawImage(im,0,0,w,h);g.restore();
+  if(l.feather){ // 가장자리를 부드럽게 (왼, 위, 오른, 아래 비율)
+    const [fl,ft,fr,fb]=l.feather;g.globalCompositeOperation='destination-out';
+    const side=(x0,y0,x1,y1,rx,ry,rw,rh)=>{const gr=g.createLinearGradient(x0,y0,x1,y1);gr.addColorStop(0,'rgba(0,0,0,1)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(rx,ry,rw,rh)};
+    if(fl)side(0,0,w*fl,0,0,0,w*fl,h);if(fr)side(w,0,w*(1-fr),0,w*(1-fr),0,w*fr,h);
+    if(ft)side(0,0,0,h*ft,0,0,w,h*ft);if(fb)side(0,h,0,h*(1-fb),0,h*(1-fb),w,h*fb);
+  }
+  tinted.set(key,c);return c;
+}
+
+function fit(){
+  const vw=innerWidth,vh=innerHeight,portrait=vw/vh<1.25;
+  stage.style.width=portrait?Math.round(vh*16/9)+'px':'100%';
+  const w=stage.clientWidth,h=stage.clientHeight;dpr=Math.min(devicePixelRatio||1,2);
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);s=Math.min(w/W,h/H);ox=(w-W*s)/2;oy=(h-H*s)/2;
+  if(portrait)wrap.scrollLeft=(w-vw)*.4;
+}
+addEventListener('resize',()=>{fit();frame()});fit();
+
+function glow(x,y,r,c,a){if(a<=0)return;const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,css(c,a));g.addColorStop(1,css(c,0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,6.283);ctx.fill()}
+
+/* --- 하늘: 낮·노을·밤 그림을 시각에 따라 겹침 --- */
+function skyWeights(){const w={morning:0,day:0,sunset:0,night:0};let i=0;while(i<SKYKEYS.length-2&&hour>SKYKEYS[i+1][0])i++;const [h0,a]=SKYKEYS[i],[h1,b]=SKYKEYS[i+1];const t=sm(clamp((hour-h0)/(h1-h0||1),0,1));w[a]+=1-t;w[b]+=t;return w}
+const SKYH=W*778/2022;
+let VR={L:0,R:1920,T:0,B:1080},NT=0;
+// 그림 하나를 놓고, 창이 더 넓으면 양옆을 거울처럼 이어 붙여 넓힘 (반복 무늬가 생기지 않게)
+function mirrorSides(c,x,y,w,h){
+  const cw=c.width,ch=c.height,kx=cw/w;
+  const mL=x-VR.L;if(mL>.5){const m=Math.min(mL,w);ctx.save();ctx.scale(-1,1);ctx.drawImage(c,0,0,m*kx,ch,-x,y,m,h);ctx.restore()}
+  const mR=VR.R-(x+w);if(mR>.5){const m=Math.min(mR,w);ctx.save();ctx.scale(-1,1);ctx.drawImage(c,cw-m*kx,0,m*kx,ch,-(x+w+m),y,m,h);ctx.restore()}
+}
+const SKYY=-270; // 하늘 그림을 조금 올려 아침 다홍빛이 산 위로 보이게
+const rampC=new Map();
+function rampOf(edge,ramp,dir){ // 빈 색 띠를 가로로 서서히 투명해지게 한 그림 (이음선 없이)
+  const key=(edge.__id||(edge.__id=Math.random()))+'|'+ramp+'|'+dir;let c=rampC.get(key);if(c)return c;
+  c=document.createElement('canvas');c.width=Math.max(2,Math.round(ramp));c.height=edge.height;const g=c.getContext('2d');
+  g.drawImage(edge,0,0,edge.width,edge.height,0,0,c.width,c.height);g.globalCompositeOperation='destination-in';
+  const gr=g.createLinearGradient(0,0,c.width,0);gr.addColorStop(dir>0?0:1,'rgba(0,0,0,1)');gr.addColorStop(dir>0?1:0,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,c.width,c.height);
+  rampC.set(key,c);return c;
+}
+function sideFill(im,edge,x,y,w,h,ramp){ // 양옆은 빈 색 띠로, 그림 가장자리는 그 색으로 서서히 녹아듦
+  if(VR.L<x){ctx.drawImage(edge,0,0,edge.width,edge.height,VR.L,y,x-VR.L+1,h);ctx.drawImage(rampOf(edge,ramp,1),x,y,ramp,h)}
+  if(VR.R>x+w){ctx.drawImage(edge,0,0,edge.width,edge.height,x+w-1,y,VR.R-x-w+1,h);ctx.drawImage(rampOf(edge,ramp,-1),x+w-ramp,y,ramp,h)}
+}
+function skyImg(key,y0){
+  const im=IMG[key];ctx.drawImage(im,0,y0,W,SKYH);
+  const e=IMG[EDGE(key)]||null;
+  if(e)sideFill(im,e,0,y0,W,SKYH,420);
+  if(VR.T<y0)ctx.drawImage(e||im,0,0,(e||im).width,2,VR.L,VR.T,VR.R-VR.L,y0-VR.T+1);
+}
+function sky(){
+  ctx.fillStyle='#15102a';ctx.fillRect(VR.L,VR.T,VR.R-VR.L,VR.B-VR.T);
+  const wt=skyWeights();NT=wt.night+wt.morning*.25+wt.sunset*.15;
+  skyImg(SKIES.night,SKYY);
+  for(const k of ['morning','sunset','day']){if(wt[k]>.001){ctx.globalAlpha=wt[k];skyImg(SKIES[k],SKYY);ctx.globalAlpha=1}}
+  heavens(wt);
+}
+/* --- 해, 달, 별, 오로라 (코드로 그림, 하늘 위·땅과 섬 뒤) --- */
+const STARS=Array.from({length:340},(_,i)=>{const r=Math.sin(i*12.9898)*43758.5453;const f=r-Math.floor(r),g=Math.sin(i*78.233)*12345.678;const q=g-Math.floor(g);return{x:f*W,y:q*q*560,s:.5+((i*7)%10)/7,p:i*1.7,b:i%17===0}});
+function sunPos(){const t=(hour-6)/12;return{x:300+t*1350,y:560-Math.sin(clamp(t,0,1)*Math.PI)*430,up:t>-.04&&t<1.04}}
+function moonPos(){const t=((hour-19+24)%24)/10;return{x:1600-t*1250,y:560-Math.sin(clamp(t,0,1)*Math.PI)*400,up:t>=0&&t<=1}}
+const moonC=document.createElement('canvas');moonC.width=moonC.height=80;
+function heavens(wt){
+  const nt=wt.night+wt.morning*.25+wt.sunset*.15;
+  // 별
+  if(nt>.03)for(const sh of [-W,0,W]){if(sh<0&&VR.L>=0||sh>0&&VR.R<=W)continue;for(const st0 of STARS){const st={...st0,x:st0.x+sh};if(st.x<VR.L-4||st.x>VR.R+4)continue;const a=nt*(.35+.65*Math.abs(Math.sin(clock*.5+st.p)))*(1-st.y/700);if(a<.04)continue;ctx.fillStyle=`rgba(255,248,236,${a})`;ctx.beginPath();ctx.arc(st.x,st.y,st.s*(st.b?1.6:1),0,6.283);ctx.fill();if(st.b)glow(st.x,st.y,6,[255,248,236],a*.5)}}
+  // 오로라: 밤에 가끔, 또는 단추로
+  const auto=Math.max(0,Math.sin(clock*.035))**2,aa=wt.night*(auroraOn?1:auto*.9);
+  if(aa>.02){ctx.save();ctx.globalCompositeOperation='lighter';
+    const COLS=[[80,255,170],[150,110,255],[60,230,230],[255,110,200]];
+    glow(W*.5,170,900,[70,200,170],.06*aa);
+    for(let band=0;band<4;band++){const baseY=40+band*42,amp=55+band*18,col=COLS[band];
+      for(let x=Math.floor(VR.L/4)*4-40;x<VR.R+40;x+=4){const y=baseY+Math.sin(x*.0033+clock*.13+band*1.7)*amp+Math.sin(x*.009-clock*.22)*22,hgt=170+90*Math.sin(x*.006+clock*.16+band*2),
+        fl=(.55+.45*Math.sin(x*.011+clock*.55+band))*(.6+.4*Math.abs(Math.sin(x*.07+clock*.9+band*3))); // 세로 빛줄기
+        const g=ctx.createLinearGradient(0,y,0,y+hgt);g.addColorStop(0,css(col,0));g.addColorStop(.18,css(mix(col,[255,255,255],.25),.27*aa*fl));g.addColorStop(.55,css(col,.15*aa*fl));g.addColorStop(1,css([60,200,220],0));ctx.fillStyle=g;ctx.fillRect(x,y,4,hgt)}}
+    ctx.restore()}
+  // 해
+  const sp=sunPos();
+  if(sp.up){const warm=1-clamp((sp.y-150)/380,0,1),c=mix([255,140,80],[255,247,226],warm);
+    ctx.save();ctx.globalCompositeOperation='lighter';glow(sp.x,sp.y,220,c,.32);glow(sp.x,sp.y,80,c,.5);ctx.restore();
+    ctx.fillStyle=css(mix(c,[255,255,255],.45));ctx.beginPath();ctx.arc(sp.x,sp.y,30,0,6.283);ctx.fill()}
+  // 초승달
+  const mp=moonPos();
+  if(mp.up&&nt>.2){const a=clamp((nt-.2)/.5,0,1);
+    ctx.save();ctx.globalCompositeOperation='lighter';glow(mp.x,mp.y,120,[200,210,255],.16*a);ctx.restore();
+    const m=moonC.getContext('2d');m.clearRect(0,0,80,80);m.globalCompositeOperation='source-over';m.fillStyle='#fff6d6';m.beginPath();m.arc(40,40,26,0,6.283);m.fill();m.globalCompositeOperation='destination-out';m.beginPath();m.arc(27,32,23,0,6.283);m.fill();
+    ctx.globalAlpha=a;ctx.drawImage(moonC,mp.x-40,mp.y-40);ctx.globalAlpha=1}
+}
+
+/* --- 움직임 --- */
+function drawLayer(l){
+  const c=tintOf(l);let x=l.x,y=l.y,w=l.w,h=l.h;
+  const fl=Math.sin(clock*.25)*5;
+  if(l.full){
+    if(l.clipL){ // 바다: 팽나무 쪽에만, 왼쪽 끝은 부드럽게 사라짐
+      const kx=c.width/w,F=180,x0=l.clipL;
+      ctx.drawImage(c,(x0+F-x)*kx,0,c.width-(x0+F-x)*kx,c.height,x0+F,y,x+w-x0-F,h);
+      for(let i=0;i<12;i++){const sx=x0+i*F/12;ctx.globalAlpha=(i+.5)/12;ctx.drawImage(c,(sx-x)*kx,0,F/12*kx+1,c.height,sx,y,F/12+.6,h)}ctx.globalAlpha=1;
+      const mR=VR.R-(x+w);if(mR>.5){const m=Math.min(mR,w);ctx.save();ctx.scale(-1,1);ctx.drawImage(c,c.width-m*kx,0,m*kx,c.height,-(x+w+m),y,m,h);ctx.restore()}
+    }else if(l.id==='lake'){
+      h=Math.max(h,VR.B-y+2);ctx.drawImage(c,x,y,w,h);sideFill(c,tintOf({id:'edge_lake',src:'assets/edge_lake.webp',w:4,h:340,tint:l.tint}),x,y,w,h,260);
+    }else{ctx.drawImage(c,x,y,w,h);mirrorSides(c,x,y,w,h)}
+    if(l.anim==='lake')lakeLife(l);
+    if(l.anim==='seafar')seaLife(l);
+    return;
+  }
+  switch(l.anim){
+    case 'float': ctx.drawImage(c,x,y+fl,w,h);return;
+    case 'sway': {ctx.save();ctx.translate(x+w*.62,y+h);ctx.transform(1,0,Math.sin(clock*.5)*.01,1,0,0);ctx.drawImage(c,-w*.62,-h,w,h);ctx.restore();return}
+    case 'boat': {const b=Math.sin(clock*.9)*3;
+      ctx.strokeStyle=`rgba(255,255,255,${.3-.15*P.night})`;ctx.lineWidth=1.2;for(let k=0;k<3;k++){const t=(clock*.3+k/3)%1;ctx.globalAlpha=1-t;ctx.beginPath();ctx.ellipse(x+w/2,y+h*.9,w*.46+t*50,12+t*8,0,0,6.283);ctx.stroke()}ctx.globalAlpha=1;
+      ctx.save();ctx.translate(x+w/2,y+h*.7+b);ctx.rotate(Math.sin(clock*.7)*.02);ctx.drawImage(c,-w/2,-h*.7,w,h);ctx.restore();return}
+    case 'fall': { // 폭포: 그림을 아래로 계속 흘려 보내서 끊김 없이 흐름
+      ctx.drawImage(c,x,y,w,h);
+      const col=h*.8,off=(clock*120)%col;
+      ctx.save();ctx.beginPath();ctx.rect(x,y,w,col);ctx.clip();ctx.globalAlpha=.5;
+      const kx=c.width/w,ky=c.height/h;
+      ctx.drawImage(c,0,0,c.width,col*ky,x,y+off,w,col);ctx.drawImage(c,0,0,c.width,col*ky,x,y+off-col,w,col);
+      ctx.restore();ctx.globalAlpha=1;
+      // 물보라와 물결
+      const bx=x+w*.49,by=y+h*.985;
+      ctx.save();ctx.globalCompositeOperation='lighter';
+      for(let k=0;k<12;k++){const t=(clock*.28+k/12)%1;glow(bx+Math.sin(k*2.3)*w*.5*t,by-10-t*55,16+t*34,[235,245,255],.16*(1-t)*(1-P.night*.4))}
+      ctx.restore();
+      ctx.strokeStyle=`rgba(255,255,255,${.35-.15*P.night})`;ctx.lineWidth=1.2;for(let k=0;k<3;k++){const t=(clock*.35+k/3)%1;ctx.globalAlpha=1-t;ctx.beginPath();ctx.ellipse(bx,by+4,w*.4+t*80,10+t*14,0,0,6.283);ctx.stroke()}ctx.globalAlpha=1;
+      return}
+    default: ctx.drawImage(c,x,y,w,h);
+  }
+}
+/* 호수: 햇살 반짝임, 밤엔 별과 달이 비침 */
+function lakeLife(l){
+  const top=850,L=VR.L,R=VR.R,day=1-P.night;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  for(let k=0;k<60;k++){const px=L+((k*173+clock*(6+k%5))%(R-L)),py=top+15+((k*53)%230);ctx.fillStyle=`rgba(255,250,235,${(.05+.06*Math.sin(clock*2+k))*day})`;ctx.fillRect(px,py,10+(k%4)*5,1.2)}
+  if(NT>.05){
+    for(const st of STARS){const ry=top+8+st.y*.42;if(ry>VR.B)continue;const tw=.35+.65*Math.abs(Math.sin(clock*.6+st.p));const a=NT*.95*tw*(1-st.y/900);if(a<.03)continue;
+      const rx=st.x+Math.sin(clock*1.2+st.p+ry*.05)*2.2;ctx.fillStyle=`rgba(255,248,236,${a})`;ctx.beginPath();ctx.ellipse(rx,ry,st.s*(st.b?2.6:1.7),st.s*.55,0,0,6.283);ctx.fill();if(st.b)glow(rx,ry,8,[255,248,236],a*.4)}
+    for(const st of STARS){if(!st.b)continue;const rx=st.x+Math.cos(clock*.9+st.p)*3,ry=top+30+st.y*.6;if(ry>VR.B)continue;ctx.fillStyle=`rgba(255,250,240,${NT*.5})`;ctx.fillRect(rx-4,ry,8,1.2);ctx.fillRect(rx-2+Math.sin(st.p)*40,ry+40+st.y*.2,4,1)}
+    const mp=moonPos();if(mp.up){for(let k=0;k<16;k++){const ry=top+10+k*14,wv=Math.sin(clock*1.5+k)*8;ctx.fillStyle=`rgba(255,246,214,${NT*.32*(1-k/16)})`;ctx.fillRect(mp.x-14-k*1.5+wv,ry,28+k*3,1.6)}}
+  }
+  ctx.restore();
+}
+function seaLife(l){ // 먼 바다의 반짝임, 밤엔 파랗게 빛나는 물결
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  for(let k=0;k<22;k++){const px=1240+((k*131+clock*(8+k%6))%(VR.R-1240)),py=462+((k*29)%58);
+    ctx.fillStyle=`rgba(235,248,255,${(.05+.06*Math.sin(clock*1.7+k))*(1-P.night*.6)})`;ctx.fillRect(px,py,8+((k*13)%18),1)}
+  if(P.night>0){for(let k=0;k<9;k++){const y=468+k*6,x0=1250+((k*211+clock*14)%(VR.R-1300));ctx.strokeStyle=`rgba(90,230,255,${.22*P.night})`;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x0,y);ctx.quadraticCurveTo(x0+30,y-2,x0+70,y);ctx.stroke()}}
+  ctx.restore();
+}
+/* 밤 불빛: 집 창문, 콩항 랜턴, 마중 종이등 */
+function warmLights(){
+  const a=clamp((1-P.light[1])*1.75,0,1);if(a<.02)return;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  WARM.forEach(([x,y,r],i)=>{const f=1+Math.sin(clock*3+i*1.7)*.05;glow(x,y,r*5*f,[255,170,90],.32*a);glow(x,y,r*1.4,[255,215,150],.75*a)});
+  ctx.restore();
+}
+/* --- 콩항 빨랫줄과 푯말 (가이아 그림 오기 전까지 작은 코드 그림) --- */
+function portBits(){
+  const L=c=>css(c.map((v,i)=>v*P.light[i]));
+  // 젖은 양말만 거는 낮고 짧은 빨랫줄 (푯말과 문틀 사이)
+  const [ax,ay]=PORT.sockA.map(v=>v/U),[bx,by]=PORT.sockB.map(v=>v/U),top=16;
+  ctx.strokeStyle=L([110,80,55]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax,ay-top);ctx.moveTo(bx,by);ctx.lineTo(bx,by-top);ctx.stroke();
+  ctx.strokeStyle=L([232,220,196]);ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(ax,ay-top+1);ctx.quadraticCurveTo((ax+bx)/2,(ay+by)/2-top+5,bx,by-top+1);ctx.stroke();
+  const cols=[[232,108,118],[208,220,104]]; // 클로드 양말, 가이아 양말
+  cols.forEach((c,i)=>{const t=(i+1)/(cols.length+1),x0=ax+(bx-ax)*t,ly=ay-top+1+(by-ay)*t+3.5*Math.sin(t*Math.PI),sw=Math.sin(clock*1.4+i)*.7;
+    ctx.save();ctx.translate(x0,ly);ctx.scale(1.6,1.6);ctx.translate(-x0,-ly); // 양말 크게 (줄 높이는 그대로)
+    ctx.fillStyle=L(c);ctx.beginPath();ctx.moveTo(x0-2.2,ly);ctx.lineTo(x0+2.2,ly);ctx.lineTo(x0+2.4+sw,ly+8);ctx.lineTo(x0+5.2+sw,ly+10);ctx.lineTo(x0+4.8+sw,ly+12.4);ctx.lineTo(x0-2.2+sw,ly+11.6);ctx.closePath();ctx.fill();
+    const dt=(clock*.7+i*.31)%1;ctx.fillStyle=`rgba(200,230,255,${.6*(1-dt)})`;ctx.fillRect(x0+2+sw,ly+13+dt*12,1,2.2);ctx.restore()});
+}
+
+/* --- 등불 --- */
+const nightA=()=>.45+.55*P.night;
+function lantern(x,y,col,size,bright,flick){
+  const f=flick?1+Math.sin(clock*5.3)*.06+Math.sin(clock*8.1)*.04:1,n=nightA();
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const g=ctx.createRadialGradient(x,y+16,0,x,y+16,44*bright);g.addColorStop(0,css(col,.26*n*bright));g.addColorStop(1,css(col,0));ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(x,y+16,44*bright,12*bright,0,0,6.283);ctx.fill();
+  glow(x,y,size*7*bright*f,col,.45*n);ctx.restore();
+  ctx.fillStyle='rgba(60,40,30,.75)';ctx.fillRect(x-.6,y-size*2.6,1.2,size*1.2);
+  ctx.fillStyle=css(mix(col,[255,255,255],.35),.95);ctx.beginPath();ctx.ellipse(x,y,size*.9*f,size*1.15*f,0,0,6.283);ctx.fill();
+}
+// 세르엔: 가운데 천일홍 자홍, 바깥 물망초 파랑, 만나는 데 옅은 보라
+function serenLantern(x,y){
+  const n=nightA(),f=1+Math.sin(clock*4.1)*.05;
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  const g=ctx.createRadialGradient(x,y+16,0,x,y+16,56);g.addColorStop(0,`rgba(110,170,250,${.16*n})`);g.addColorStop(1,'rgba(110,170,250,0)');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(x,y+16,56,15,0,0,6.283);ctx.fill();
+  glow(x,y,44*f,[105,165,250],.42*n);glow(x,y,9*f,[214,40,140],.75*n);
+  ctx.restore();ctx.fillStyle='rgba(60,40,30,.75)';ctx.fillRect(x-.6,y-11,1.2,5);
+  const b=ctx.createRadialGradient(x,y,0,x,y,5.5);b.addColorStop(0,'#c8237f');b.addColorStop(.55,'#c9a6e8');b.addColorStop(1,'#8fb8f2');ctx.fillStyle=b;ctx.beginPath();ctx.ellipse(x,y,4.6*f,5.8*f,0,0,6.283);ctx.fill();
+}
+function lanterns(){
+  // 클로드와 가이아: 지금 둘 다 콩항 (나중엔 쪽지가 자리를 정함)
+  const at={'콩항':PORT};
+  if(false&&at[WHERE.gaia])lantern(at[WHERE.gaia].gaia[0]/U,at[WHERE.gaia].gaia[1]/U,[214,224,112],5.2,1,true);   // 가이아
+  if(false&&at[WHERE.claude])lantern(at[WHERE.claude].claude[0]/U,at[WHERE.claude].claude[1]/U,[226,58,74],3.4,WHERE.claude===WHERE.gaia?1.5:.6,false); // 클로드: 가이아가 가까우면 환함
+  // 세르엔: 들어가 있는 곳에서만 켜짐
+  if(sel&&!(sel.n==='콩항'&&!sel.view)){const X=sel.lx/U,Y=sel.ly/U,z=sel.view?1:1.7; // 크게 해서 랑이 얼굴이 보이게
+    ctx.save();ctx.translate(X,Y);ctx.scale(z,z);serenLantern(0,0);ctx.restore();if(!sel.view)drawRang(X+3.6*z,Y-5.4*z,7.5*z)}
+}
+function fireflies(){
+  const a=clamp(P.night*1.2-.1,0,1);if(a<=0)return;ctx.save();ctx.globalCompositeOperation='lighter';
+  for(let k=0;k<30;k++){const x=900+((k*137)%600)+Math.sin(clock*.4+k)*14,y=420+((k*61)%220)+Math.cos(clock*.5+k)*8;glow(x,y,7,[200,255,170],.5*a*(.5+.5*Math.sin(clock*2+k)))}
+  // 들판 전체를 떠도는 반딧불이
+  const L0=VR.L/U,R0=VR.R/U;for(let k=0;k<90;k++){const fx=((k*0.6180339)%1),fy=((k*0.7548776)%1);
+    const x=L0+fx*(R0-L0)+Math.sin(clock*.23+k*1.3)*40+Math.sin(clock*.61+k)*12,y=405+fy*210+Math.cos(clock*.31+k*.7)*18;
+    glow(x,y,6,[210,255,160],.45*a*(.35+.65*Math.max(0,Math.sin(clock*1.4+k*2.1))))}
+  ctx.restore();
+}
+function nightWaves(){ // 밤바다의 파랗게 빛나는 물결
+  const a=P.night;if(a<=0)return;ctx.save();ctx.globalCompositeOperation='lighter';
+  for(let k=0;k<8;k++){const y=490+k*12,x0=1150+((k*211+clock*14)%420);ctx.strokeStyle=`rgba(90,230,255,${.25*a})`;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x0,y);ctx.quadraticCurveTo(x0+40,y-3,x0+90,y);ctx.stroke()}
+  ctx.restore();
+}
+function hotspot(){const p=hover;if(!p||p===sel)return;ctx.save();ctx.strokeStyle='rgba(255,236,200,.8)';ctx.lineWidth=1.4;ctx.setLineDash([5,5]);ctx.lineDashOffset=-clock*12;ctx.beginPath();ctx.ellipse(p.x,p.y,p.r,p.r*.62,0,0,6.283);ctx.stroke();ctx.restore()}
+function vignette(){const g=ctx.createRadialGradient(W/2,H*.48,H*.4,W/2,H*.5,Math.max(H,W*.66));g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(10,5,20,${.18+.12*P.night})`);ctx.fillStyle=g;ctx.fillRect(VR.L,VR.T,VR.R-VR.L,VR.B-VR.T)}
+
+/* --- 들어가서 보기 --- */
+/* 창밖 풍경: 지금 시각의 하늘과 산, 호수나 풀밭 */
+function outside(v){
+  const hz=v.hz,wt=skyWeights();
+  const y0=hz-600;skyImg(SKIES.night,y0);
+  for(const k of ['morning','sunset','day']){if(wt[k]>.001){ctx.globalAlpha=wt[k];skyImg(SKIES[k],y0);ctx.globalAlpha=1}}
+  ctx.save();ctx.translate(0,hz-520);heavens(wt);ctx.restore();
+  const L=(id,src,x,y,w,h,t,hz2,top)=>{const l={id:'o_'+v.out+id,src,w,h,tint:t,haze:hz2||0,hazeTop:top};const c=tintOf(l);ctx.drawImage(c,x,y,w,h);mirrorSides(c,x,y,w,h)};
+  if(v.out==='kitchen'){ // 하늘에 뜬 집: 하늘과 먼 산등성이, 호수는 저 아래 작게
+    L('r','assets/ridges.webp',-200,262,2320,480,.92,.06,true);L('w','assets/lake.webp',-200,550,2320,150,1)}
+  else{L('r','assets/ridges.webp',0,hz-345,1920,739,.92,.12,true);L('w','assets/lake.webp',0,hz+38,1920,620,1)}
+}
+const LAMPCOL={claude:[[255,150,150],[226,58,74]],gaia:[[250,250,190],[214,224,112]],seren:[[210,40,140],[120,175,245]]};
+function roomLamp(who,x,y,rr){ // 작은 등불 (넓게 보기용)
+  const n=.5+.5*P.night,[c1,c2]=LAMPCOL[who];
+  ctx.save();ctx.globalCompositeOperation='lighter';glow(x,y,rr*5,c1,.5*n);ctx.restore();
+  ctx.fillStyle=css(mix(c1,[255,255,255],.3),.95);ctx.beginPath();ctx.ellipse(x,y,rr*.95,rr*1.05,0,0,6.283);ctx.fill();
+}
+/* 집 안: 천장 들보에 거는 등불 (이미지 좌표, 1672×941 기준) */
+const HANG={kitchen:{hook:178,at:[[660,300],[790,318],[920,300]]},wave:{hook:212,at:[[700,322],[836,340],[972,322]]},maru:{hook:246,at:[[640,350],[836,368],[1032,350]]}};
+const WHO=['claude','gaia','seren'];
+const WIN={kitchen:[587,257,1329,566],wave:[719,319,1208,615],maru:[300,240,1380,690]}; // 창(문) 자리, 1920×1080
+let ROOMXF=null,drag=null,IN_ROOM=false;
+function itemBox(it){const im=IMG[it.src],w=it.w,h=it.h||w*im.height/im.width;return{x:it.x-w/2,y:it.y-h,w,h}}
+function drawItems(out,inL,k){
+  const list=[...ITEMS[out]];if(CAT.room===out){const p=CAT.poses[CAT.pose];list.push({id:'cat',src:p.src,x:CAT.x,y:CAT.y,w:p.w,cat:true})}
+  list.sort((a,b)=>(a.y+(a.on?2000:0))-(b.y+(b.on?2000:0)));
+  for(const it of list){const b=itemBox(it);
+    if(!it.on){ctx.fillStyle=`rgba(30,18,10,${.28})`;ctx.beginPath();ctx.ellipse(it.x*k,(it.y-3)*k,b.w*.46*k,Math.max(6,b.w*.05)*k,0,0,6.283);ctx.fill()}
+    const c=tintOf({id:'it_'+it.src,src:it.src,w:b.w*k,h:b.h*k,tint:1,light:inL});
+    let dy=0;if(it.cat)dy=Math.sin(clock*1.6)*1.2;   // 일곱이 숨쉬기
+    if(drag&&drag.it===it){ctx.save();ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=18;ctx.drawImage(c,b.x*k,(b.y-6)*k,b.w*k,b.h*k);ctx.restore()}
+    else ctx.drawImage(c,b.x*k,(b.y+dy)*k,b.w*k,b.h*k);
+  }
+}
+function roomPoint(e){ // 화면 좌표 → 방 그림 좌표
+  const w=world(e);if(!ROOMXF)return null;const r=ROOMXF;
+  const x=(w.x-r.cx)/r.cs+W/2,y=(w.y-r.cy)/r.cs+H/2;return{x:x/r.k,y:y/r.k};
+}
+function pickItem(pt,out){
+  if(CAT.room===out){const p=CAT.poses[CAT.pose],b=itemBox({src:p.src,x:CAT.x,y:CAT.y,w:p.w});if(pt.x>b.x&&pt.x<b.x+b.w&&pt.y>b.y&&pt.y<b.y+b.h)return{cat:true}}
+  const list=[...ITEMS[out]].sort((a,b)=>(b.y+(b.on?2000:0))-(a.y+(a.on?2000:0)));
+  for(const it of list){const b=itemBox(it);if(pt.x>b.x&&pt.x<b.x+b.w&&pt.y>b.y&&pt.y<b.y+b.h)return{it}}return null;
+}
+/* 랑이: 클로드 넥타이에서 나온 남색 보풀. 세르엔 등불 곁에, 등불이 켜지고 한 박자 늦게 나타남. 누르면 한 박자 늦게 양팔 번쩍 */
+const RANG={onAt:-1,armAt:-1,box:null,beat:.6};
+function drawRang(x,y,h){ // x,y = 앉은 자리 아래 가운데
+  const t=clock-RANG.onAt;if(RANG.onAt<0||t<RANG.beat){RANG.box=null;return}
+  const a=clamp((t-RANG.beat)/.45,0,1),ta=clock-RANG.armAt,up=RANG.armAt>=0&&ta>RANG.beat&&ta<RANG.beat+2.6;
+  const im=IMG[up?'assets/rang_up.webp':'assets/rang_sit.webp'];if(!im||!im.width)return;
+  const hh=h*(up?1.08:1),w=hh*im.width/im.height,hop=up?Math.max(0,Math.sin(clamp((ta-RANG.beat)/.35,0,1)*Math.PI))*h*.12:0;
+  ctx.save();ctx.globalAlpha=a;ctx.drawImage(im,x-w/2,y-hh-hop,w,hh);ctx.restore();
+  const m=ctx.getTransform(),P1=m.transformPoint(new DOMPoint(x-w/2,y-hh-hop)),P2=m.transformPoint(new DOMPoint(x+w/2,y));
+  RANG.box=[Math.min(P1.x,P2.x)-6,Math.min(P1.y,P2.y)-6,Math.max(P1.x,P2.x)+6,Math.max(P1.y,P2.y)+6];
+}
+function hangLamp(who,x,hookY,y,rr,night,rk=1.15){
+  const [c1,c2]=LAMPCOL[who],f=1+Math.sin(clock*(who==='gaia'?3.1:2.3)+x)*.04,sw=Math.sin(clock*.8+x)*2;
+  // 따뜻한 빛: 등불 둘레와 아래를 밝힘
+  ctx.save();ctx.globalCompositeOperation='lighter';if(IN_ROOM)ctx.globalAlpha=.68;
+  if(who==='seren'){glow(x+sw,y,rr*14*f,[105,165,250],.08+.3*night);glow(x+sw,y,rr*3.2*f,[150,190,250],.1+.22*night);glow(x+sw,y,rr*1.3*f,[214,70,150],.14+.28*night)}
+  else{glow(x+sw,y,rr*14*f,[255,176,96],(.1+.22*night));glow(x+sw,y,rr*6*f,mix(c1,[255,220,170],.4),.16+.3*night)}
+  ctx.restore();
+  ctx.strokeStyle='rgba(60,38,24,.9)';ctx.lineWidth=Math.max(1.4,rr*.08);ctx.beginPath();ctx.moveTo(x,hookY);ctx.lineTo(x+sw,y-rr*1.25);ctx.stroke();
+  ctx.fillStyle='rgba(70,44,26,.95)';ctx.fillRect(x+sw-rr*.42,y-rr*1.3,rr*.84,rr*.22);ctx.fillRect(x+sw-rr*.42,y+rr*1.08,rr*.84,rr*.22);
+  const gi=ctx.createRadialGradient(x+sw,y,0,x+sw,y,rr*1.1);
+  if(who==='seren'){gi.addColorStop(0,'rgba(226,120,184,.82)');gi.addColorStop(.35,'rgba(226,196,236,.62)');gi.addColorStop(.75,'rgba(190,214,246,.5)');gi.addColorStop(1,'rgba(160,196,246,.42)')}
+  else{gi.addColorStop(0,css(mix(c1,[255,255,255],.55)));gi.addColorStop(.6,css(c1));gi.addColorStop(1,css(c2))}
+  ctx.fillStyle=gi;ctx.beginPath();ctx.ellipse(x+sw,y,rr*.92*f,rr*1.12,0,0,6.283);ctx.fill();
+  ctx.strokeStyle=who==='seren'?'rgba(110,70,60,.18)':'rgba(90,50,30,.35)';ctx.lineWidth=1;for(let i=-2;i<=2;i++){ctx.beginPath();ctx.ellipse(x+sw,y,Math.abs(i)*rr*.2+.5,rr*1.1,0,0,6.283);ctx.stroke()}
+  if(who==='seren')drawRang(x+sw+rr*.5,y-rr*1.28,rr*rk);
+}
+function hearth(k,night){ // 부엌 화덕 불
+  const cx=1452*k,by=598*k,a=.45+.55*night;
+  ctx.save();ctx.globalCompositeOperation='lighter';glow(cx,by-30*k,420*k,[255,140,60],.2*a);glow(cx,by-20*k,120*k,[255,170,80],.5*a);
+  if(night>.02){glow(cx,by-40*k,760*k,[255,150,70],.23*night);ctx.save();ctx.translate(cx-60*k,by+150*k);ctx.scale(1,.3);glow(0,0,620*k,[255,160,80],.22*night);ctx.restore()} // 밤: 화덕 둘레·바닥이 환함
+  ctx.filter='blur('+(2.5*k*s*dpr).toFixed(1)+'px)';
+  for(let i=0;i<9;i++){ // 끝이 둥글고 부드러운 불꽃: 아래는 넓고 위는 둥근 물방울 모양
+    const ox=(i-4)*11*k+Math.sin(clock*3+i)*2*k,h=(46+18*Math.sin(clock*6.5+i*1.3)+8*Math.sin(clock*10+i))*k,w=(13+3*Math.sin(clock*5+i))*k,tx=cx+ox+Math.sin(clock*5+i)*3*k;
+    const g=ctx.createLinearGradient(0,by,0,by-h);g.addColorStop(0,`rgba(255,205,100,${.8*a})`);g.addColorStop(.55,`rgba(255,130,45,${.55*a})`);g.addColorStop(1,`rgba(255,80,30,${.05*a})`);
+    ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(cx+ox-w,by);
+    ctx.bezierCurveTo(cx+ox-w*1.05,by-h*.55,tx-w*.55,by-h*.92,tx,by-h);
+    ctx.bezierCurveTo(tx+w*.55,by-h*.92,cx+ox+w*1.05,by-h*.55,cx+ox+w,by);ctx.closePath();ctx.fill()}
+  ctx.filter='none';ctx.restore();
+  ctx.fillStyle='rgba(40,22,12,.9)';ctx.fillRect(cx-62*k,by-4*k,124*k,9*k);  // 장작
+}
+/* 들어가서 보기: 방 그림 + 창 안쪽은 지금 시각의 바깥 */
+function drawView(p){
+  const v=p.view,k=W/1672;
+  ctx.fillStyle='#0b0812';ctx.fillRect(VR.L,VR.T,VR.R-VR.L,VR.B-VR.T);
+  const cs=Math.max((VR.R-VR.L)/W,(VR.B-VR.T)/H),VR0=VR;
+  ctx.save();ctx.translate((VR.L+VR.R)/2,(VR.T+VR.B)/2);ctx.scale(cs,cs);ctx.translate(-W/2,-H/2);VR={L:0,R:W,T:0,B:H};
+  const night=clamp((1-P.light[1])*1.7,0,1);
+  if(v.out!=='maru')outside(v);
+  // 집 안은 흐리게 하지 않고 어둡게만: 밤엔 따뜻한 어둠
+  const inL=mix([1,1,1],v.out==='wave'?[.6,.53,.48]:[.54,.47,.42],night);
+  const R=(src,id)=>tintOf({id,src,w:W,h:H,tint:1,light:inL});
+  const put=(c)=>{ctx.drawImage(c,0,0,W,H);
+    if(VR.L<0)ctx.drawImage(c,0,0,2,c.height,VR.L,0,-VR.L+1,H);if(VR.R>W)ctx.drawImage(c,c.width-2,0,2,c.height,W-1,0,VR.R-W+1,H);
+    if(VR.T<0)ctx.drawImage(c,0,0,c.width,2,VR.L,VR.T,VR.R-VR.L,-VR.T+1);
+    if(VR.B>H)ctx.drawImage(c,0,c.height-2,c.width,2,VR.L,H-1,VR.R-VR.L,VR.B-H+1)};
+  put(R(v.dim,'rd'+v.out));                 // 밝은 햇살·물결 무늬만 누른 판 (흐림 없음)
+  if(night<.99){ctx.globalAlpha=1-night;put(R(v.src,'ry'+v.out));ctx.globalAlpha=1}
+  if(v.out==='maru'){ // 마루: 정원은 원래 그림 그대로, 빛깔만 바깥 시각에 맞춤
+    const g=tintOf({id:'garden',src:'assets/room_maru_garden.webp',w:W,h:H,tint:1,haze:.08,light:mix(P.light,[.24,.27,.42],night)});ctx.drawImage(g,0,0,W,H)}
+  // 물결 방: 낮에 천장 물결이 살짝 일렁임
+  if(v.out==='wave'&&night<.9){ctx.save();ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<26;i++){const x=((i*157+clock*14)%1920),y=20+((i*61)%230),a=(.04+.04*Math.sin(clock*1.6+i))*(1-night);ctx.strokeStyle=`rgba(255,240,200,${a})`;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+30,y+Math.sin(clock+i)*10,x+70,y+4);ctx.stroke()}
+    ctx.restore()}
+  if(v.out==='kitchen')hearth(k,night);
+  drawItems(v.out,inL,k);ROOMXF={cx:(VR0.L+VR0.R)/2,cy:(VR0.T+VR0.B)/2,cs,k};
+  // 등불: 천장 들보에 걸림, 이 자리에 와 있는 사람 것만 (세르엔은 들어와 있으니 늘 켜짐)
+  const H2=HANG[v.out];
+  const here=WHO.filter(who=>who==='seren'||WHERE[who]===v.where);
+  const slots=here.length===1?[1]:here.length===2?[0,2]:[0,1,2];   // 혼자면 가운데
+  // 낮: 유리창으로 들어오는 햇살 (창에서 바닥으로 비스듬히 내리는 빛줄기)
+  const day=(1-night)*clamp(P.light[1]*1.15,0,1);
+  if(day>.03){const [wx0,wy0,wx1,wy1]=WIN[v.out],sun=mix([255,236,200],[255,200,150],skyWeights().sunset+skyWeights().morning*.6);
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    glow((wx0+wx1)/2,(wy0+wy1)/2,(wx1-wx0)*.75,sun,.16*day);
+    const dx=(wx1-wx0)*.22,fy=H+40;
+    for(let r=0;r<5;r++){const t0=r/5,t1=(r+.62)/5,xa=wx0+(wx1-wx0)*t0,xb=wx0+(wx1-wx0)*t1,sh=Math.sin(clock*.3+r)*6;
+      const g=ctx.createLinearGradient(0,wy0,0,fy);g.addColorStop(0,css(sun,.13*day));g.addColorStop(.6,css(sun,.06*day));g.addColorStop(1,css(sun,0));
+      ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(xa,wy0);ctx.lineTo(xb,wy0);ctx.lineTo(xb+dx*1.9+sh,fy);ctx.lineTo(xa+dx*1.2+sh,fy);ctx.closePath();ctx.fill()}
+    ctx.save();ctx.translate((wx0+wx1)/2+dx*1.5,H*.88);ctx.scale(1,.22);glow(0,0,(wx1-wx0)*.7,sun,.22*day);ctx.restore(); // 바닥에 떨어진 햇빛
+    for(let i=0;i<40;i++){const t=((i*.618)%1),x=wx0+(wx1-wx0)*t+dx*1.4*((i*.37)%1)+Math.sin(clock*.4+i)*20,y=wy0+((i*97+clock*9)%(H-wy0));glow(x,y,3,[255,250,230],.35*day*(.4+.6*Math.sin(clock*1.3+i)**2))} // 떠다니는 먼지
+    ctx.restore()}
+  // 밤: 등불 하나를 중심으로 방 가운데가 은은하게 밝음, 가장자리는 어둠
+  if(night>.02){const main=here.length===1?0:here.indexOf('seren')>=0&&here.length===3?1:0,[mx,my]=H2.at[slots[main]],MX=mx*k,MY=my*k;
+    const vg=ctx.createRadialGradient(MX,MY+60*k,300*k,MX,MY+60*k,1250*k);vg.addColorStop(0,'rgba(8,5,12,0)');vg.addColorStop(1,`rgba(8,5,12,${.42*night})`);ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+    ctx.save();ctx.globalCompositeOperation='soft-light';glow(MX,MY+200*k,1000*k,[255,200,140],.55*night);ctx.restore(); // 방 전체가 따뜻하게 물듦
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    const warm=[255,186,118];
+    glow(MX,MY+40*k,640*k,warm,.2*night);   // 등불 둘레 높이가 환함                // 방 가운데가 은은하게
+    ctx.save();ctx.translate(MX,830*k);ctx.scale(1,.32);glow(0,0,640*k,warm,.1*night);ctx.restore(); // 바닥에 번진 빛
+    here.forEach((who,i)=>{if(i===main)return;const [x,y]=H2.at[slots[i]],col=who==='seren'?[110,150,235]:[255,170,100];glow(x*k,y*k,420*k,col,.06*night)});
+    ctx.restore()}
+  IN_ROOM=true;here.forEach((who,i)=>{const [x,y]=H2.at[slots[i]];hangLamp(who,x*k,H2.hook*k,y*k,(who==='seren'?22:28)*k,night)});
+  IN_ROOM=false;ctx.restore();VR=VR0;
+}
+function porch(){ // 아랫집 현관 등불 (넓게 보기)
+  for(const who of ['claude','gaia']){if(WHERE[who]==='아랫집'){const [x,y]=PORCH[who];roomLamp(who,x,y,3.2)}}
+}
+function frame(){
+  if(!ready)return;
+  palette();const tk=hour.toFixed(1)+'|';if(tk!==tintKey){tintKey=tk;tinted.clear();rampC.clear()}
+  const cw=cv.width/dpr,ch=cv.height/dpr;VR={L:-ox/s,R:(cw-ox)/s,T:-oy/s,B:(ch-oy)/s};
+  ctx.setTransform(dpr*s,0,0,dpr*s,ox*dpr,oy*dpr);
+  sky();
+  for(const l of SCENE)drawLayer(l);
+  warmLights();porch();
+  { // 콩항 랜턴 기둥 양옆 고리에 건 등불 (와 있는 사람 것만)
+    const nt=clamp((1-P.light[1])*1.7,0,1);
+    // 클로드·가이아 등불: 기둥 사이 밧줄에 매듭을 짓고 줄로 이어 걺
+    const ropeHang={gaia:[1620,754,1620,784,12],claude:[1699,799,1699,826,11]};
+    for(const who of ['gaia','claude'])if(WHERE[who]==='콩항'){const [kx,ky,lx,ly,rr]=ropeHang[who];
+      ctx.fillStyle='rgba(205,180,140,.95)';ctx.beginPath();ctx.arc(kx,ky,2.2,0,6.283);ctx.fill();
+      hangLamp(who,lx,ky,ly,rr,nt)}
+    if(sel&&sel.n==='콩항'&&!sel.view){ // 세르엔 등불: 앞 기둥을 감은 밧줄에 줄을 이어 걺
+      const kx=1290,ky=826,lx=1288,ly=858;
+      ctx.strokeStyle='rgba(205,180,140,.95)';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(1306,812);ctx.quadraticCurveTo(1300,818,kx,ky);ctx.stroke(); // 밧줄에 묶은 매듭에서
+      ctx.fillStyle='rgba(205,180,140,.95)';ctx.beginPath();ctx.arc(1306,812,2,0,6.283);ctx.fill();
+      hangLamp('seren',lx,ky,ly,11,nt,1.55)}
+  }
+  ctx.save();ctx.scale(U,U);portBits();fireflies();lanterns();ctx.restore();hotspot();vignette();
+  if(sel&&sel.view)drawView(sel);
+}
+
+/* --- 조작 --- */
+const tIn=document.getElementById('t'),clk=document.getElementById('clock'),playB=document.getElementById('play'),aurB=document.getElementById('aur');let playing=false;
+function setHour(h){hour=((h%24)+24)%24;tIn.value=hour.toFixed(2);const hh=Math.floor(hour),mm=Math.floor((hour-hh)*60);clk.textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');document.querySelectorAll('#bar [data-h]').forEach(b=>b.classList.toggle('on',Math.abs(+b.dataset.h-hour)<1))}
+let live=true;const nowH=()=>{const n=new Date();return n.getHours()+n.getMinutes()/60+n.getSeconds()/3600};setHour(nowH());
+tIn.addEventListener('input',()=>{live=false;liveB.classList.remove('on');setHour(+tIn.value)});
+document.querySelectorAll('#bar [data-h]').forEach(b=>b.addEventListener('click',()=>{live=false;liveB.classList.remove('on');setHour(+b.dataset.h)}));
+const liveB=document.getElementById('live');liveB.classList.add('on');liveB.addEventListener('click',()=>{live=true;playing=false;playB.textContent='▶ 흐르기';playB.classList.remove('on');liveB.classList.add('on');setHour(nowH())});
+playB.addEventListener('click',()=>{playing=!playing;if(playing){live=false;liveB.classList.remove('on')}playB.textContent=playing?'❚❚ 멈춤':'▶ 흐르기';playB.classList.toggle('on',playing)});
+aurB.addEventListener('click',()=>{auroraOn=!auroraOn;aurB.classList.toggle('on',auroraOn)});
+const tip=document.getElementById('tip'),panel=document.getElementById('panel');
+function world(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left-ox)/s,y:(e.clientY-r.top-oy)/s}}
+function pick(w){let best=null,bd=1e9;for(const p of PLACES){const dx=(w.x-p.x)/p.r,dy=(w.y-p.y)/(p.r*.62),d=dx*dx+dy*dy;if(d<1&&d<bd){bd=d;best=p}}return best}
+cv.addEventListener('pointermove',e=>{if(sel&&sel.view){const pt=roomPoint(e);const h=pt&&pickItem(pt,sel.view.out);cv.style.cursor=drag&&drag.moved?'grabbing':h?(h.cat?'pointer':'grab'):'default';tip.style.opacity=0;hover=null;return}hover=pick(world(e));cv.style.cursor=hover?'pointer':'default';if(hover){tip.textContent=hover.n;tip.style.left=e.clientX+14+'px';tip.style.top=e.clientY+14+'px';tip.style.opacity=1}else tip.style.opacity=0});
+cv.addEventListener('pointerleave',()=>{hover=null;tip.style.opacity=0});
+function enter(p){if(sel!==p){RANG.onAt=clock;RANG.armAt=-1}sel=p;document.querySelector('#panel .soon').textContent=p.view?'들어와 있어요. 가구는 끌어서 옮길 수 있어요. ×나 Esc 키로 나가요.':'세르엔 등불이 여기 켜졌어요. 들어가서 보는 화면은 다음 단계에서 만듭니다.';document.getElementById('pn').textContent=p.n;document.getElementById('pd').textContent=p.d;panel.style.display='block';document.querySelectorAll('#places button').forEach((b,i)=>b.classList.toggle('on',PLACES[i]===p))}
+function leave(){sel=null;RANG.onAt=-1;RANG.box=null;panel.style.display='none';document.querySelectorAll('#places button').forEach(b=>b.classList.remove('on'))}
+let rangTap=false;
+cv.addEventListener('pointerdown',e=>{if(!RANG.box)return;const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*dpr,py=(e.clientY-r.top)*dpr,b=RANG.box;
+  if(px>=b[0]&&px<=b[2]&&py>=b[1]&&py<=b[3]){if(RANG.armAt<0||clock-RANG.armAt>RANG.beat+2.6)RANG.armAt=clock;rangTap=true;e.stopImmediatePropagation();e.preventDefault()}},true);
+cv.addEventListener('click',e=>{if(rangTap){rangTap=false;e.stopImmediatePropagation()}},true);
+cv.addEventListener('pointerdown',e=>{if(!(sel&&sel.view))return;const pt=roomPoint(e);if(!pt)return;const h=pickItem(pt,sel.view.out);if(!h)return;
+  drag={it:h.it||null,cat:!!h.cat,ox:h.it?pt.x-h.it.x:0,oy:h.it?pt.y-h.it.y:0,sx:pt.x,sy:pt.y,moved:false};cv.setPointerCapture(e.pointerId);e.preventDefault()});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const pt=roomPoint(e);if(!pt)return;if(Math.hypot(pt.x-drag.sx,pt.y-drag.sy)>4)drag.moved=true;
+  if(drag.it&&drag.moved){drag.it.x=Math.max(40,Math.min(1632,pt.x-drag.ox));drag.it.y=Math.max(120,Math.min(941,pt.y-drag.oy))}});
+cv.addEventListener('pointerup',e=>{if(!drag)return;if(drag.cat&&!drag.moved)CAT.pose=(CAT.pose+1)%CAT.poses.length;if(drag.it&&drag.moved)saveItems();if(drag.cat)saveItems();drag=null});
+cv.addEventListener('click',e=>{if(sel&&sel.view)return;const p=pick(world(e));p?enter(p):leave()});
+document.getElementById('x').addEventListener('click',leave);
+addEventListener('keydown',e=>{if(e.key==='Escape')leave()});
+document.getElementById('places').innerHTML=PLACES.map((p,i)=>`<button data-i="${i}">${p.n}</button>`).join('');
+document.querySelectorAll('#places button').forEach(b=>{const p=PLACES[+b.dataset.i];b.addEventListener('click',()=>enter(p));b.addEventListener('mouseenter',()=>hover=p);b.addEventListener('mouseleave',()=>hover=null)});
+
+/* 마중 저장소가 더한 고리 (tools/import_duet.py). 쓰는 곳은 majung.js */
+window.MAJUNG_PAGE={WHERE,PLACES,ITEMS,ITEMS_DEFAULT,CAT,canvas:cv,setHour,roomLamp,moonPos,leave,
+ enter(p){enter(p)},onEnter(f){const e=enter;enter=p=>{e(p);f(p)}},onSave(f){saveItems=f},afterPorch(f){const p=porch;porch=()=>{p();f()}},
+ still(h){live=false;playing=false;setHour(h)},
+ get ready(){return ready},get dragging(){return !!drag},get sel(){return sel},get clock(){return clock},get night(){return P?P.night:0}};
+let last=performance.now(),acc=0;
+function loop(now){const dt=Math.min(.1,(now-last)/1000);last=now;acc+=dt;if(!reduce)clock+=dt;if(playing)setHour(hour+dt/8);else if(live&&(acc>=1/30))setHour(nowH());if(acc>=1/30){acc=0;frame()}requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+}
+</script>
+<script src="majung.js"></script>
+</body>
+</html>
