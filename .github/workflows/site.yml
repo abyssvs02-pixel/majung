@@ -1,0 +1,39 @@
+# main이 바뀌면 화면을 GitHub Pages에 올린다. Pages를 켜기 전에는 살펴보기만 한다.
+name: 화면 올리기
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['pictures/**', '**/README.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: main}
+      - run: node tools/check.mjs
+      - run: |
+          mkdir _site
+          cp -r index.html majung.js spots.json assets rooms notes _site/
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event.repository.has_pages
+        with: {path: _site}
+  deploy:
+    needs: check
+    if: github.event.repository.has_pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.up.outputs.page_url }}
+    steps:
+      - id: up
+        uses: actions/deploy-pages@v5
