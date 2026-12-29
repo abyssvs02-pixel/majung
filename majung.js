@@ -91,7 +91,7 @@ function readNote(who, body) {
 // 현관 등불과 같은 색: 종이 몸통이 가운데까지 자기 색으로 빛남
 const LAMP = {claude: ['232,52,78', '150,18,40', '255,90,110'], gaia: ['214,212,74', '150,142,30', '230,214,96']};
 function lamp(who, x, y) {
-  const c = G.canvas.getContext('2d'), [body, rim, halo] = LAMP[who], n = .45 + .55 * G.night, r = 4.4;
+  const c = G.canvas.getContext('2d'), [body, rim, halo] = LAMP[who], n = .45 + .55 * G.night, r = 10;   // 세르엔 등불과 비슷한 크기
   const light = (cx, cy, rad, inner, outer) => {
     const g = c.createRadialGradient(cx, cy, 0, cx, cy, rad);
     g.addColorStop(0, inner);
@@ -117,7 +117,7 @@ G.afterPorch(() => {
     let [x, y] = spot['등불'];
     if (spot['달길'] && G.night > .5) { const m = G.moonPos(); if (m.up) x = Math.min(m.x, 800); }   // 달을 따라가되 배와 콩항은 비킴
     const both = Object.keys(PEOPLE).every(w => notes[w] && notes[w].spot === spot);
-    if (both) x += i ? 12 : -12;
+    if (both) x += i ? 15 : -15;
     if (spot['섬']) y += Math.sin(G.clock * .25) * 5;   // 섬이 떠다니는 만큼
     lamp(who, x, y);
   });
@@ -189,7 +189,15 @@ function showHere(p) {
       return make('p', 'here', `${name}, ${n['어디']}. ${n['무엇'] || ''}${n['한마디'] ? ` “${n['한마디']}”` : ''}`);
     }));
 }
-G.onEnter(showHere);
+G.onEnter(p => {
+  showHere(p);
+  // 듀엣 화면에 남아 있는 "다음 단계에서 만듭니다" 안내 대신
+  if (!p.view) document.querySelector('#panel .soon').textContent = '세르엔 등불이 여기 켜졌어요. 천천히 놀다 가요.';
+  tip.style.opacity = 0;
+});
+// 이미 들어와 있는 곳의 이름표는 등불을 가리므로 띄우지 않음
+const tip = document.getElementById('tip');
+G.canvas.addEventListener('pointermove', () => { if (G.sel && tip.textContent === G.sel.n) tip.style.opacity = 0; });
 
 /* --- 처음 한 번, 그 뒤로는 1분마다 다시 읽기 --- */
 async function refresh() {
