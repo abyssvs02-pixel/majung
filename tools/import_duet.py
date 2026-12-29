@@ -8,11 +8,13 @@
 2. index.html 에 연결 고리(HOOK)를 끼운다. 저장과 쪽지는 모두 majung.js 에 있고, 듀엣 코드는 고치지 않는다.
 3. 듀엣이 새로 넣은 가구가 있으면 처음 자리를 rooms/ 에 더한다. 이미 있는 자리는 건드리지 않는다.
 
+시험용 단추(클로드와 가이아 자리를 손으로 바꾸는 것)는 majung.js가 숨긴다. 자리는 쪽지가 정한다.
 고리를 끼울 자리를 못 찾으면 아무것도 쓰지 않고 멈춘다.
 """
 import json
 import re
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from PIL import Image
@@ -21,12 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 ANCHOR = "let last=performance.now(),acc=0;"
 NEEDED = [
     "const WHERE=", "const PLACES=", "const ITEMS_DEFAULT=", "let ITEMS=", "const CAT=", "const STARS=",
-    "function saveItems(", "function porch(", "function enter(", "function leave(", "function roomLamp(",
+    "function saveItems(", "function porch(", "function enterNow(", "function leave(",
     "function setHour(", "function moonPos(", "let live=", "drag=null", "sel=null", "clock=0", "ready=false",
 ]
 HOOK = """/* 마중 저장소가 더한 고리 (tools/import_duet.py). 쓰는 곳은 majung.js */
-window.MAJUNG_PAGE={WHERE,PLACES,ITEMS,ITEMS_DEFAULT,CAT,canvas:cv,setHour,roomLamp,moonPos,leave,
- enter(p){enter(p)},onEnter(f){const e=enter;enter=p=>{e(p);f(p)}},onSave(f){saveItems=f},afterPorch(f){const p=porch;porch=()=>{p();f()}},
+window.MAJUNG_PAGE={WHERE,PLACES,ITEMS,ITEMS_DEFAULT,CAT,canvas:cv,setHour,moonPos,leave,
+ enter(p){enter(p)},onEnter(f){const e=enterNow;enterNow=p=>{e(p);f(p)}},onSave(f){saveItems=f},afterPorch(f){const p=porch;porch=()=>{p();f()}},
  still(h){live=false;playing=false;setHour(h)},
  get ready(){return ready},get dragging(){return !!drag},get sel(){return sel},get clock(){return clock},get night(){return P?P.night:0}};
 """
@@ -39,6 +41,15 @@ def fail(msg):
 def dump_room(room):
     lines = [f'  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}' for k, v in room["물건"].items()]
     return '{\n "방": %s,\n "물건": {\n%s\n }\n}\n' % (json.dumps(room["방"], ensure_ascii=False), ",\n".join(lines))
+
+
+def convert(png, webp):
+    im = Image.open(png)
+    im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
+    if png.stem.startswith("edge_"):
+        im.save(webp, lossless=True, method=6)
+    else:
+        im.save(webp, quality=92, alpha_quality=100, method=6)
 
 
 def main():
@@ -80,13 +91,8 @@ def main():
     for old in out.glob("*.webp"):
         if old.stem not in used:
             old.unlink()
-    for n in sorted(used):
-        im = Image.open(src / "assets" / f"{n}.png")
-        im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
-        if n.startswith("edge_"):
-            im.save(out / f"{n}.webp", lossless=True, method=6)
-        else:
-            im.save(out / f"{n}.webp", quality=92, alpha_quality=100, method=6)
+    with ProcessPoolExecutor() as pool:
+        list(pool.map(convert, [src / "assets" / f"{n}.png" for n in sorted(used)], [out / f"{n}.webp" for n in sorted(used)]))
     (ROOT / "index.html").write_text(html, encoding="utf-8")
 
     for name, defaults in rooms.items():
@@ -101,4 +107,5 @@ def main():
     print("다 가져옴. 화면을 확인한 뒤 올려 주세요.")
 
 
-main()
+if __name__ == "__main__":
+    main()

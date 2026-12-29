@@ -88,6 +88,28 @@ function readNote(who, body) {
   notes[who] = {...n, spot};
   G.WHERE[who] = spot['방'] || '';
 }
+// 현관 등불과 같은 색: 종이 몸통이 가운데까지 자기 색으로 빛남
+const LAMP = {claude: ['232,52,78', '150,18,40', '255,90,110'], gaia: ['214,212,74', '150,142,30', '230,214,96']};
+function lamp(who, x, y) {
+  const c = G.canvas.getContext('2d'), [body, rim, halo] = LAMP[who], n = .45 + .55 * G.night, r = 4.4;
+  const light = (cx, cy, rad, inner, outer) => {
+    const g = c.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    g.addColorStop(0, inner);
+    g.addColorStop(1, outer);
+    return g;
+  };
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.fillStyle = light(x, y, r * 7, `rgba(${halo},${.45 * n})`, `rgba(${halo},0)`);
+  c.beginPath(); c.arc(x, y, r * 7, 0, 7); c.fill();
+  c.globalCompositeOperation = 'source-over';
+  c.fillStyle = light(x, y - r * .2, r * 1.2, `rgb(${body})`, `rgb(${rim})`);
+  c.beginPath(); c.ellipse(x, y, r * .85, r * 1.1, 0, 0, 7); c.fill();
+  c.globalCompositeOperation = 'lighter';
+  c.fillStyle = light(x, y, r * 1.8, `rgba(${body},${.3 * n})`, `rgba(${body},0)`);
+  c.beginPath(); c.arc(x, y, r * 1.8, 0, 7); c.fill();
+  c.restore();
+}
 G.afterPorch(() => {
   Object.keys(PEOPLE).forEach((who, i) => {
     const spot = notes[who] && notes[who].spot;
@@ -97,13 +119,14 @@ G.afterPorch(() => {
     const both = Object.keys(PEOPLE).every(w => notes[w] && notes[w].spot === spot);
     if (both) x += i ? 12 : -12;
     if (spot['섬']) y += Math.sin(G.clock * .25) * 5;   // 섬이 떠다니는 만큼
-    G.roomLamp(who, x, y, 5);
+    lamp(who, x, y);
   });
 });
 
 /* --- 화면에 더하는 것 --- */
 const css = document.createElement('style');
 css.textContent = `
+#wc,#wg{display:none}   /* 듀엣의 시험용 자리 단추: 여기서는 쪽지가 자리를 정함 */
 #keep{position:fixed;right:18px;bottom:84px;max-width:min(300px,calc(100vw - 36px));padding:12px 14px;background:rgba(18,12,26,.86);border:1px solid var(--line);border-radius:16px;font-size:14px;display:none}
 #keep p{margin:0}
 #keep div{display:flex;gap:8px;margin-top:10px}
