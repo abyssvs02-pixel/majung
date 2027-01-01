@@ -32,6 +32,11 @@ window.MAJUNG_PAGE={WHERE,PLACES,ITEMS,ITEMS_DEFAULT,CAT,canvas:cv,setHour,moonP
  still(h){live=false;playing=false;setHour(h)},
  get ready(){return ready},get dragging(){return !!drag},get sel(){return sel},get clock(){return clock},get night(){return P?P.night:0}};
 """
+# 마중 저장소가 더한 그림: 가게보다 먼저(뒤에) 그린다. 싹이 자라면 그림 파일과 이 줄만 바꾼다.
+OWN_ANCHOR = " {id:'shop',"
+OWN_LAYERS = """ {id:'capsule_sign',src:'assets/capsule_sign.webp',box:[424,572,116,0],tint:1, shadow:[0.97,0.6]},
+ {id:'capsule_sprout',src:'assets/capsule_sprout1.webp',box:[500,630,118,0],tint:1},
+"""
 
 
 def fail(msg):
@@ -60,6 +65,8 @@ def main():
 
     if html.count(ANCHOR) != 1:
         fail(f"고리를 끼울 줄({ANCHOR})이 하나가 아님")
+    if html.count(OWN_ANCHOR) != 1:
+        fail(f"우리 그림을 끼울 줄({OWN_ANCHOR})이 하나가 아님")
     missing = [n for n in NEEDED if n not in html]
     if missing:
         fail("듀엣 코드에서 이름이 바뀐 것: " + ", ".join(missing))
@@ -82,6 +89,7 @@ def main():
 
     html = html.replace(ANCHOR, HOOK + ANCHOR)
     html = re.sub(r"(assets/[A-Za-z0-9_]+)\.png", r"\1.webp", html)
+    html = html.replace(OWN_ANCHOR, OWN_LAYERS + OWN_ANCHOR)
     if html.count("</body>") != 1:
         fail("</body>가 하나가 아님")
     html = html.replace("</body>", '<script src="majung.js"></script>\n</body>')
@@ -89,7 +97,7 @@ def main():
     out = ROOT / "assets"
     out.mkdir(exist_ok=True)
     for old in out.glob("*.webp"):
-        if old.stem not in used:
+        if old.stem not in used and not old.stem.startswith("capsule_"):
             old.unlink()
     with ProcessPoolExecutor() as pool:
         list(pool.map(convert, [src / "assets" / f"{n}.png" for n in sorted(used)], [out / f"{n}.webp" for n in sorted(used)]))

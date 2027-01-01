@@ -9,6 +9,8 @@ const DRAFT_KEY = 'majung_draft_v1';
 const PEOPLE = {claude: '클로드', gaia: '가이아'};
 const RANGE = {x: [40, 1632], y: [120, 941]};   // 듀엣 화면에서 끌 수 있는 범위
 const ROOMS = Object.keys(G.ITEMS);
+// 마중 저장소가 더한 자리 (그림은 tools/import_duet.py 의 OWN_LAYERS)
+G.PLACES.unshift({n: '타임캡슐 묻은 자리', x: 520, y: 640, r: 62, lx: 640, ly: 676, d: '들판에 무언가를 묻고 푯말을 세워 둔 자리. 안에 무엇이 있는지는 비밀입니다. 싹이 하나 올라왔습니다.'});
 
 /* --- 불러오기 --- */
 const fresh = path => fetch(path + '?t=' + Date.now(), {cache: 'no-store'}).then(r => {
